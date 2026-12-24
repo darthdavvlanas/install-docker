@@ -1,0 +1,141 @@
+---
+- name: Remove packaged Docker (conflicts with static binaries)
+  ansible.builtin.package:
+    name: "{{ __docker_tarball_conflicting_packages }}"
+    state: absent
+  become: true
+  when:
+    - docker_remove_conflicting_packages | bool
+    - __docker_family != 'altlinux'
+
+- name: Remove packaged Docker (ALT)
+  community.general.apt_rpm:
+    name: "{{ __docker_tarball_conflicting_packages }}"
+    state: absent
+  become: true
+  when:
+    - docker_remove_conflicting_packages | bool
+    - __docker_family == 'altlinux'
+
+- name: Create tarball directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  loop:
+    - "{{ docker_tarball_dir }}"
+    - "{{ docker_tarball_dir }}/{{ docker_version }}"
+
+- name: Download Docker tarball
+  ansible.builtin.get_url:
+    url: "{{ docker_tarball_url }}"
+    dest: "{{ docker_tarball_dir }}/docker-{{ docker_version }}-{{ docker_tarball_arch }}.tgz"
+    checksum: "{{ docker_tarball_checksum | default(omit, true) }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: docker_tarball_src | length == 0
+
+- name: Copy Docker tarball from controller
+  ansible.builtin.copy:
+    src: "{{ docker_tarball_src }}"
+    dest: "{{ docker_tarball_dir }}/docker-{{ docker_version }}-{{ docker_tarball_arch }}.tgz"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: docker_tarball_src | length > 0
+
+- name: Unpack Docker tarball
+  ansible.builtin.unarchive:
+    src: "{{ docker_tarball_dir }}/docker-{{ docker_version }}-{{ docker_tarball_arch }}.tgz"
+    dest: "{{ docker_tarball_dir }}/{{ docker_version }}"
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    creates: "{{ docker_tarball_dir }}/{{ docker_version }}/dockerd"
+  become: true
+
+# Копия, а не symlink: файлы в bin_dir получают корректный SELinux-контекст (bin_t)
+- name: Install Docker binaries
+  ansible.builtin.copy:
+    src: "{{ docker_tarball_dir }}/{{ docker_version }}/{{ item }}"
+    dest: "{{ docker_tarball_bin_dir }}/{{ item }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  loop: "{{ docker_tarball_binaries }}"
+  notify:
+    - Restart containerd
+    - Restart docker
+
+- name: Create docker group
+  ansible.builtin.group:
+    name: docker
+    system: true
+    state: present
+  become: true
+
+- name: Install systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  loop:
+    - containerd.service
+    - docker.socket
+    - docker.service
+  notify:
+    - Systemd daemon-reload
+    - Restart containerd
+    - Restart docker
+
+- name: Restore SELinux contexts
+  ansible.builtin.command:
+    argv: ["restorecon", "-R", "{{ docker_tarball_bin_dir }}", "/etc/systemd/system"]
+  become: true
+  changed_when: false
+  when: ansible_selinux is defined and ansible_selinux and ansible_selinux.status | default('disabled') == 'enabled'
+
+- name: Flush handlers to reload systemd
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start containerd
+  ansible.builtin.systemd_service:
+    name: containerd
+    state: started
+    enabled: true
+    daemon_reload: true
+  become: true
+
+- name: Install bash completion
+  when: docker_tarball_bash_completion | bool
+  block:
+    - name: Install bash-completion package
+      ansible.builtin.package:
+        name: bash-completion
+        state: present
+      become: true
+      when: __docker_family != 'altlinux'
+
+    - name: Install bash-completion package (ALT)
+      community.general.apt_rpm:
+        name: bash-completion
+        state: present
+      become: true
+      when: __docker_family == 'altlinux'
+
+    - name: Generate docker bash completion
+      ansible.builtin.shell:
+        cmd: "set -o pipefail; {{ docker_tarball_bin_dir }}/docker completion bash > /usr/share/bash-completion/completions/docker"
+        executable: /bin/bash
+        creates: /usr/share/bash-completion/completions/docker
+      become: true

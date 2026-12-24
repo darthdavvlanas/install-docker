@@ -1,0 +1,31 @@
+---
+# ALT Linux 10+ (apt-rpm). Официального репозитория Docker нет:
+# source=repo трактуется как штатный репозиторий ALT.
+- name: Remove conflicting packages
+  community.general.apt_rpm:
+    name: "{{ __docker_conflicting_packages }}"
+    state: absent
+  become: true
+  when: docker_remove_conflicting_packages | bool
+
+- name: Install Docker from ALT repositories
+  community.general.apt_rpm:
+    name: "{{ __docker_distro_packages }}"
+    state: present
+  become: true
+  when: __docker_source in ['distro', 'repo']
+  notify: Restart docker
+
+- name: Install Docker from package files
+  when: __docker_source == 'files'
+  block:
+    - name: Copy package files
+      ansible.builtin.include_tasks: copy_package_files.yml
+
+    - name: Install .rpm files
+      ansible.builtin.command:
+        argv: "{{ ['apt-get', 'install', '-y'] + __docker_remote_package_files }}"
+      become: true
+      register: __docker_alt_files
+      changed_when: __docker_alt_files.stdout is not search('0 upgraded, 0 newly installed')
+      notify: Restart docker

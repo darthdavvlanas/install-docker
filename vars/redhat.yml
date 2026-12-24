@@ -1,0 +1,25 @@
+---
+# Fedora, RHEL, Rocky, AlmaLinux, CentOS Stream, Oracle Linux...
+__docker_default_source: repo
+__docker_dependencies: [procps-ng, kmod, xz]
+__docker_repo_packages: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+__docker_repo_versioned_packages: [docker-ce, docker-ce-cli]
+# В EL пакетов Docker в штатных репозиториях нет -- только Fedora
+__docker_distro_packages: "{{ ['moby-engine', 'docker-compose'] if ansible_distribution == 'Fedora' else [] }}"
+__docker_conflicting_packages:
+  - docker
+  - docker-client
+  - docker-client-latest
+  - docker-common
+  - docker-latest
+  - docker-latest-logrotate
+  - docker-logrotate
+  - docker-selinux
+  - docker-engine-selinux
+  - docker-engine
+  - podman-docker
+  - moby-engine
+  - docker-compose
+__docker_tarball_conflicting_packages: "{{ __docker_conflicting_packages + ['docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin'] }}"
+__docker_iptables_packages: [iptables-legacy, iptables-utils]
+__docker_alternatives: true

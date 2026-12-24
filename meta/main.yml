@@ -1,0 +1,23 @@
+---
+galaxy_info:
+  role_name: docker
+  namespace: darthdavvlanas
+  author: darthdavvlanas
+  description: >-
+    Install Docker Engine and Docker Compose v2 from repositories, local
+    packages or static tarballs; replace firewalld with iptables-legacy.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [bullseye, bookworm, trixie]
+    - name: Ubuntu
+      versions: [jammy, noble]
+    - name: Fedora
+      versions: ["42", "43", "44"]
+    - name: EL
+      versions: ["8", "9", "10"]
+    - name: ArchLinux
+      versions: [all]
+  galaxy_tags: [docker, compose, containers, iptables, altlinux, astra]
+dependencies: []

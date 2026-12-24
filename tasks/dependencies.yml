@@ -1,0 +1,42 @@
+---
+- name: Update package cache (apt)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+  when: __docker_pkg_family == 'debian'
+
+- name: Update package cache (apt-rpm)
+  community.general.apt_rpm:
+    update_cache: true
+  become: true
+  when: __docker_family == 'altlinux'
+  changed_when: false
+
+- name: Update package cache (pacman)
+  community.general.pacman:
+    update_cache: true
+  become: true
+  when: __docker_family == 'archlinux'
+  changed_when: false
+
+- name: Install dependencies
+  ansible.builtin.package:
+    name: "{{ __docker_common_dependencies + __docker_dependencies }}"
+    state: present
+  become: true
+  when: __docker_family != 'altlinux'
+
+- name: Install dependencies (ALT)
+  community.general.apt_rpm:
+    name: "{{ __docker_common_dependencies + __docker_dependencies }}"
+    state: present
+  become: true
+  when: __docker_family == 'altlinux'
+
+- name: Install extra packages
+  ansible.builtin.package:
+    name: "{{ docker_extra_packages }}"
+    state: present
+  become: true
+  when: docker_extra_packages | length > 0

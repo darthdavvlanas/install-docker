@@ -1,0 +1,59 @@
+---
+- name: Create CLI plugins directory
+  ansible.builtin.file:
+    path: "{{ docker_compose_plugin_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Create compose versions directory
+  ansible.builtin.file:
+    path: /opt/docker-compose
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Download docker compose v{{ docker_compose_version }}
+  ansible.builtin.get_url:
+    url: "{{ docker_compose_url }}"
+    dest: "/opt/docker-compose/docker-compose-{{ docker_compose_version }}-{{ docker_compose_arch }}"
+    checksum: "{{ docker_compose_checksum | default(omit, true) }}"
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  when: docker_compose_src | length == 0
+
+- name: Copy docker compose from controller
+  ansible.builtin.copy:
+    src: "{{ docker_compose_src }}"
+    dest: "/opt/docker-compose/docker-compose-{{ docker_compose_version }}-{{ docker_compose_arch }}"
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  when: docker_compose_src | length > 0
+
+# Копия, а не symlink -- корректный SELinux-контекст
+- name: Install docker compose CLI plugin
+  ansible.builtin.copy:
+    src: "/opt/docker-compose/docker-compose-{{ docker_compose_version }}-{{ docker_compose_arch }}"
+    dest: "{{ docker_compose_plugin_dir }}/docker-compose"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Create docker-compose standalone link
+  ansible.builtin.file:
+    src: "{{ docker_compose_plugin_dir }}/docker-compose"
+    dest: /usr/local/bin/docker-compose
+    state: link
+    force: true
+  become: true
+  when: docker_compose_standalone_link | bool

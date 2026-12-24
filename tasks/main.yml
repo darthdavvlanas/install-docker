@@ -1,0 +1,42 @@
+---
+- name: Detect OS family
+  ansible.builtin.import_tasks: detect.yml
+  tags: [always]
+
+- name: Install dependencies
+  ansible.builtin.import_tasks: dependencies.yml
+  tags: [docker, docker-deps]
+
+- name: Replace firewalld with iptables-legacy
+  ansible.builtin.include_tasks: firewall.yml
+  when: docker_replace_firewalld | bool
+  tags: [docker, docker-firewall]
+
+- name: Load kernel modules
+  ansible.builtin.import_tasks: kernel.yml
+  tags: [docker, docker-kernel]
+
+- name: Install Docker from packages
+  ansible.builtin.include_tasks: "install_package_{{ __docker_pkg_family }}.yml"
+  when: docker_install_method == 'package'
+  tags: [docker, docker-install]
+
+- name: Install Docker from tarball
+  ansible.builtin.include_tasks: install_tarball.yml
+  when: docker_install_method == 'tarball'
+  tags: [docker, docker-install]
+
+- name: Install Docker Compose binary
+  ansible.builtin.include_tasks: install_compose.yml
+  when:
+    - docker_compose_install | bool
+    - docker_compose_install_binary | bool
+  tags: [docker, docker-compose]
+
+- name: Configure Docker
+  ansible.builtin.import_tasks: configure.yml
+  tags: [docker, docker-configure]
+
+- name: Verify installation
+  ansible.builtin.import_tasks: verify.yml
+  tags: [docker, docker-verify]

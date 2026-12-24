@@ -1,0 +1,17 @@
+---
+docker_role_version: "2026.12.24-1"
+
+__docker_arch_map:
+  x86_64: {deb: amd64, static: x86_64, compose: x86_64}
+  aarch64: {deb: arm64, static: aarch64, compose: aarch64}
+  armv7l: {deb: armhf, static: armhf, compose: armv7}
+  armv6l: {deb: armhf, static: armel, compose: armv6}
+  ppc64le: {deb: ppc64el, static: ppc64le, compose: ppc64le}
+  s390x: {deb: s390x, static: s390x, compose: s390x}
+  riscv64: {deb: riscv64, static: riscv64, compose: riscv64}
+
+__docker_common_dependencies:
+  - ca-certificates
+  - curl
+  - tar
+  - gzip

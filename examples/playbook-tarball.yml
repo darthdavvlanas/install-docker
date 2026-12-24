@@ -1,0 +1,10 @@
+---
+- name: Install Docker from static tarball
+  hosts: docker_hosts
+  become: true
+  roles:
+    - role: docker
+      vars:
+        docker_install_method: tarball
+        docker_version: "28.3.2"
+        docker_compose_version: "2.40.2"

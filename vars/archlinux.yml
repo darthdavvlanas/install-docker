@@ -1,0 +1,12 @@
+---
+# Arch Linux, Manjaro, EndeavourOS, Garuda...
+__docker_default_source: distro
+__docker_dependencies: [procps-ng, kmod, xz]
+__docker_repo_packages: []
+__docker_repo_versioned_packages: []
+__docker_distro_packages: [docker, docker-buildx, docker-compose]
+__docker_conflicting_packages: [podman-docker]
+__docker_tarball_conflicting_packages: [docker, docker-buildx, docker-compose, containerd, runc, podman-docker]
+# В Arch пакеты iptables и iptables-nft взаимоисключающие; iptables -- legacy-бэкенд
+__docker_iptables_packages: [iptables]
+__docker_alternatives: false

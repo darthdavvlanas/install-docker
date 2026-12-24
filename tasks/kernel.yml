@@ -1,0 +1,18 @@
+---
+- name: Load kernel modules now
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  become: true
+  loop: "{{ docker_kernel_modules }}"
+  failed_when: false
+
+- name: Load kernel modules on boot
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/docker.conf
+    content: "{{ docker_kernel_modules | join('\n') }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: docker_kernel_modules | length > 0

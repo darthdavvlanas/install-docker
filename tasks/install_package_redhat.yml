@@ -1,0 +1,92 @@
+---
+# Fedora, RHEL, Rocky, AlmaLinux, CentOS Stream, Oracle Linux
+- name: Remove conflicting packages
+  ansible.builtin.package:
+    name: "{{ __docker_conflicting_packages }}"
+    state: absent
+  become: true
+  when:
+    - docker_remove_conflicting_packages | bool
+    - __docker_source in ['repo', 'files']
+
+- name: Install from download.docker.com
+  when: __docker_source == 'repo'
+  block:
+    - name: Add docker-ce.repo
+      ansible.builtin.get_url:
+        url: >-
+          {{ docker_repo_base_url }}/{{ docker_rpm_repo_os if docker_rpm_repo_os | length > 0
+          else ('fedora' if ansible_distribution == 'Fedora'
+          else ('rhel' if ansible_distribution == 'RedHat' else 'centos')) }}/docker-ce.repo
+        dest: /etc/yum.repos.d/docker-ce.repo
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
+    - name: Override $releasever in docker-ce.repo
+      ansible.builtin.replace:
+        path: /etc/yum.repos.d/docker-ce.repo
+        regexp: '\$releasever'
+        replace: "{{ docker_rpm_releasever }}"
+      become: true
+      when: docker_rpm_releasever | string | length > 0
+
+    - name: Enable selected Docker channel
+      community.general.ini_file:
+        path: /etc/yum.repos.d/docker-ce.repo
+        section: "docker-ce-{{ docker_repo_channel }}"
+        option: enabled
+        value: "1"
+        mode: "0644"
+      become: true
+
+    - name: Install Docker packages
+      ansible.builtin.package:
+        name: >-
+          {{ __docker_repo_packages | map('regex_replace', '^(' ~ (__docker_repo_versioned_packages | join('|')) ~ ')$',
+             '\1-' ~ docker_version) | list
+             if (docker_package_pin_version | bool and docker_version | string | length > 0)
+             else __docker_repo_packages }}
+        state: present
+      become: true
+      notify: Restart docker
+
+- name: Install Docker from distribution repositories
+  when: __docker_source == 'distro'
+  block:
+    - name: Fail when distribution has no Docker packages
+      ansible.builtin.fail:
+        msg: "{{ ansible_distribution }} has no Docker packages in its repositories; use docker_package_source: repo"
+      when: __docker_distro_packages | length == 0
+
+    - name: Install distribution packages
+      ansible.builtin.package:
+        name: "{{ __docker_distro_packages }}"
+        state: present
+      become: true
+      notify: Restart docker
+
+- name: Install Docker from package files
+  when: __docker_source == 'files'
+  block:
+    - name: Copy package files
+      ansible.builtin.include_tasks: copy_package_files.yml
+
+    - name: Install .rpm files (dnf5)
+      ansible.builtin.dnf5:
+        name: "{{ __docker_remote_package_files }}"
+        state: present
+        disable_gpg_check: "{{ docker_package_files_disable_gpg_check }}"
+      become: true
+      when: ansible_pkg_mgr == 'dnf5'
+      notify: Restart docker
+
+    - name: Install .rpm files (dnf)
+      ansible.builtin.dnf:
+        name: "{{ __docker_remote_package_files }}"
+        state: present
+        disable_gpg_check: "{{ docker_package_files_disable_gpg_check }}"
+      become: true
+      when: ansible_pkg_mgr != 'dnf5'
+      notify: Restart docker

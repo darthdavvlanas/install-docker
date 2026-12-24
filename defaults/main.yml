@@ -1,0 +1,141 @@
+---
+# =============================================================================
+# Способ установки
+# =============================================================================
+# package -- пакетами (из репозитория Docker, репозитория дистрибутива
+#            или из готовых файлов .deb/.rpm/.pkg.tar.zst)
+# tarball -- статические бинарники с download.docker.com заданной версии
+docker_install_method: package
+
+# Только для docker_install_method: package
+#   repo   -- официальный репозиторий download.docker.com (Debian/Ubuntu/производные, Fedora/EL)
+#   distro -- пакеты из репозиториев самого дистрибутива (docker.io, moby-engine, docker-engine...)
+#   files  -- готовые пакеты из docker_package_files
+# Пусто -- значение по умолчанию для семейства ОС (см. vars/<семейство>.yml):
+#   debian/redhat -> repo, astra/altlinux/archlinux -> distro
+docker_package_source: ""
+
+# Версия Docker Engine.
+#   package/repo   -- "" = последняя доступная, иначе, например, "28.3.2"
+#   package/distro -- закрепление версии поддерживается только для apt и dnf
+#   tarball        -- обязательна
+docker_version: "28.3.2"
+
+# Пустая строка в docker_version для package означает "последняя".
+# Чтобы закрепить версию в режиме package, задайте docker_package_pin_version: true
+docker_package_pin_version: false
+
+# Пакеты из файлов (docker_package_source: files). Пути на управляющей машине.
+docker_package_files: []
+#   - files/packages/containerd.io_1.7.27-1_amd64.deb
+#   - files/packages/docker-ce_28.3.2-1~debian.12~bookworm_amd64.deb
+docker_package_files_remote_dir: /var/cache/ansible-docker/packages
+docker_package_files_disable_gpg_check: false
+
+# Удалять конфликтующие пакеты (docker.io, podman-docker, moby-engine...)
+# перед установкой из репозитория Docker или из tarball
+docker_remove_conflicting_packages: true
+
+# Дополнительные пакеты, которые нужно поставить вместе с Docker
+docker_extra_packages: []
+
+# =============================================================================
+# Репозиторий download.docker.com
+# =============================================================================
+docker_repo_base_url: https://download.docker.com/linux
+docker_repo_channel: stable
+
+# apt: "debian" | "ubuntu" | "raspbian". Пусто -- определить по /etc/os-release
+docker_apt_repo_os: ""
+# apt: кодовое имя (bookworm, noble...). Пусто -- определить автоматически
+#   (UBUNTU_CODENAME / DEBIAN_CODENAME / VERSION_CODENAME, для Astra -- по карте ниже)
+docker_apt_codename: ""
+docker_apt_codename_map:
+  # Astra Linux SE
+  "1.7": buster
+  "1.8": bookworm
+docker_apt_keyring: /etc/apt/keyrings/docker.asc
+
+# dnf: "fedora" | "rhel" | "centos". Пусто -- fedora для Fedora, rhel для RHEL, centos для прочих EL
+docker_rpm_repo_os: ""
+# dnf: подменить $releasever в docker-ce.repo (например, "43", если для свежей Fedora
+# ещё нет каталога в репозитории Docker). Пусто -- не трогать
+docker_rpm_releasever: ""
+# Для EL: подключать EPEL (нужен для iptables-legacy на EL 9/10)
+docker_enable_epel: true
+
+# =============================================================================
+# Tarball (docker_install_method: tarball)
+# =============================================================================
+# Архитектура в терминах download.docker.com/linux/static:
+#   x86_64 | aarch64 | armel | armhf | ppc64le | s390x
+docker_tarball_arch: "{{ __docker_arch_map[ansible_architecture]['static'] | default(ansible_architecture) }}"
+docker_tarball_url: "{{ docker_repo_base_url }}/static/{{ docker_repo_channel }}/{{ docker_tarball_arch }}/docker-{{ docker_version }}.tgz"
+# Если задан -- взять архив с управляющей машины вместо скачивания (путь на контроллере)
+docker_tarball_src: ""
+# Например: "sha256:<hash>". Пусто -- без проверки
+docker_tarball_checksum: ""
+docker_tarball_dir: /opt/docker
+docker_tarball_bin_dir: /usr/local/bin
+docker_tarball_binaries:
+  - containerd
+  - containerd-shim-runc-v2
+  - ctr
+  - docker
+  - docker-init
+  - docker-proxy
+  - dockerd
+  - runc
+docker_tarball_bash_completion: true
+
+# =============================================================================
+# Docker Compose v2
+# =============================================================================
+docker_compose_install: true
+# Ставить compose отдельным бинарником с GitHub. По умолчанию -- только для tarball;
+# в режиме package используется пакет (docker-compose-plugin / docker-compose-v2 / docker-compose).
+docker_compose_install_binary: "{{ docker_install_method == 'tarball' }}"
+docker_compose_version: "2.40.2"
+docker_compose_arch: "{{ __docker_arch_map[ansible_architecture]['compose'] | default(ansible_architecture) }}"
+docker_compose_url: "https://github.com/docker/compose/releases/download/v{{ docker_compose_version }}/docker-compose-linux-{{ docker_compose_arch }}"
+docker_compose_src: ""
+docker_compose_checksum: "{{ '' if docker_compose_src | length > 0 else 'sha256:' ~ docker_compose_url ~ '.sha256' }}"
+docker_compose_plugin_dir: /usr/local/lib/docker/cli-plugins
+# Дополнительно создать /usr/local/bin/docker-compose (вызов в стиле v1)
+docker_compose_standalone_link: true
+
+# =============================================================================
+# firewalld -> iptables-legacy
+# =============================================================================
+docker_replace_firewalld: true
+docker_firewalld_remove_package: true
+docker_iptables_legacy_switch: true
+docker_iptables_packages: "{{ __docker_iptables_packages }}"
+
+# =============================================================================
+# Настройка демона
+# =============================================================================
+docker_kernel_modules:
+  - overlay
+  - br_netfilter
+
+docker_daemon_json:
+  iptables: true
+  log-driver: json-file
+  log-opts:
+    max-size: 10m
+    max-file: "5"
+# Сливается поверх docker_daemon_json (recursive)
+docker_daemon_json_extra: {}
+
+docker_service_enabled: true
+docker_service_state: started
+
+# Пользователи, которых нужно добавить в группу docker
+docker_users: []
+
+# =============================================================================
+# Служебное
+# =============================================================================
+# Отключить проверку поддерживаемой версии ОС (ALT >= 10, Astra 1.7/1.8)
+docker_skip_os_version_check: false

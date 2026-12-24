@@ -1,0 +1,26 @@
+---
+- name: Get docker version
+  ansible.builtin.command: docker version --format '{{ "{{" }}.Server.Version{{ "}}" }}'
+  register: __docker_verify_engine
+  changed_when: false
+  become: true
+
+- name: Get docker compose version
+  ansible.builtin.command: docker compose version --short
+  register: __docker_verify_compose
+  changed_when: false
+  failed_when: false
+  become: true
+  when: docker_compose_install | bool
+
+- name: Check tarball version
+  ansible.builtin.assert:
+    that: __docker_verify_engine.stdout == docker_version | string
+    fail_msg: "Running dockerd {{ __docker_verify_engine.stdout }} != expected {{ docker_version }}"
+  when: docker_install_method == 'tarball'
+
+- name: Show result
+  ansible.builtin.debug:
+    msg: >-
+      Docker Engine {{ __docker_verify_engine.stdout }};
+      Compose {{ __docker_verify_compose.stdout | default('not installed', true) }}

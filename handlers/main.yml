@@ -1,0 +1,20 @@
+---
+- name: Systemd daemon-reload
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  become: true
+
+- name: Restart containerd
+  ansible.builtin.systemd_service:
+    name: containerd
+    state: restarted
+  become: true
+  when: docker_install_method == 'tarball'
+
+- name: Restart docker
+  ansible.builtin.systemd_service:
+    name: docker
+    state: restarted
+    daemon_reload: true
+  become: true
+  when: docker_service_state != 'stopped'

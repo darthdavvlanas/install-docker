@@ -1,0 +1,11 @@
+---
+# Astra Linux SE 1.7 (база Debian 10) и 1.8 (база Debian 12)
+__docker_default_source: distro
+__docker_dependencies: [gnupg, procps, kmod, xz-utils, apt-transport-https]
+__docker_repo_packages: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+__docker_repo_versioned_packages: [docker-ce, docker-ce-cli]
+__docker_distro_packages: [docker.io, docker-compose]
+__docker_conflicting_packages: [docker.io, docker-doc, docker-compose, podman-docker, containerd, runc]
+__docker_tarball_conflicting_packages: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin, docker.io, docker-compose, podman-docker]
+__docker_iptables_packages: [iptables]
+__docker_alternatives: true

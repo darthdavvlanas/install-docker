@@ -1,0 +1,102 @@
+---
+- name: Read /etc/os-release
+  ansible.builtin.slurp:
+    src: /etc/os-release
+  register: __docker_os_release_raw
+
+- name: Parse /etc/os-release
+  ansible.builtin.set_fact:
+    __docker_os_release: >-
+      {%- set d = {} -%}
+      {%- for line in (__docker_os_release_raw.content | b64decode).splitlines() -%}
+        {%- if '=' in line and not line.startswith('#') -%}
+          {%- set kv = line.split('=', 1) -%}
+          {%- set _ = d.update({kv[0] | trim: kv[1] | trim | regex_replace('^[\'"]|[\'"]$', '')}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ d }}
+
+- name: Determine OS family
+  ansible.builtin.set_fact:
+    __docker_family: >-
+      {%- set dist = ansible_distribution | lower -%}
+      {%- set osid = __docker_os_release.ID | default('') | lower -%}
+      {%- set like = __docker_os_release.ID_LIKE | default('') | lower -%}
+      {%- if 'astra' in dist or osid == 'astra' -%}astra
+      {%- elif ansible_os_family | lower in ['altlinux', 'alt'] or osid == 'altlinux' or dist in ['altlinux', 'alt'] -%}altlinux
+      {%- elif ansible_os_family == 'Archlinux' or osid == 'arch' or 'arch' in like.split() -%}archlinux
+      {%- elif ansible_os_family == 'RedHat' -%}redhat
+      {%- elif ansible_os_family == 'Debian' or 'debian' in like.split() or 'ubuntu' in like.split() -%}debian
+      {%- else -%}unsupported{%- endif -%}
+
+- name: Fail on unsupported OS
+  ansible.builtin.fail:
+    msg: >-
+      Unsupported OS: {{ ansible_distribution }} {{ ansible_distribution_version }}
+      (os_family={{ ansible_os_family }}, ID={{ __docker_os_release.ID | default('?') }}).
+  when: __docker_family == 'unsupported'
+
+- name: Check ALT Linux version (>= 10)
+  ansible.builtin.assert:
+    that: (ansible_distribution_major_version | int) >= 10 or ansible_distribution_major_version is not match('^[0-9]+$')
+    fail_msg: "ALT Linux {{ ansible_distribution_version }} is not supported (need 10+)"
+  when:
+    - __docker_family == 'altlinux'
+    - not docker_skip_os_version_check | bool
+
+- name: Check Astra Linux version (1.7 / 1.8)
+  ansible.builtin.assert:
+    that: >-
+      (ansible_distribution_version is match('^1\.[78]'))
+      or ((__docker_os_release.VERSION_ID | default('')) is match('^1\.[78]'))
+    fail_msg: "Astra Linux {{ ansible_distribution_version }} is not supported (need 1.7 or 1.8)"
+  when:
+    - __docker_family == 'astra'
+    - not docker_skip_os_version_check | bool
+
+- name: Load family variables
+  ansible.builtin.include_vars: "{{ __docker_family }}.yml"
+
+- name: Compute installation facts
+  ansible.builtin.set_fact:
+    __docker_pkg_family: "{{ 'debian' if __docker_family == 'astra' else __docker_family }}"
+    __docker_source: "{{ docker_package_source if docker_package_source | length > 0 else __docker_default_source }}"
+    __docker_apt_os: >-
+      {%- set osid = __docker_os_release.ID | default('') | lower -%}
+      {%- set like = (__docker_os_release.ID_LIKE | default('')) | lower -%}
+      {%- if docker_apt_repo_os | length > 0 -%}{{ docker_apt_repo_os }}
+      {%- elif osid == 'ubuntu' or 'ubuntu' in like.split() or __docker_os_release.UBUNTU_CODENAME is defined -%}ubuntu
+      {%- elif osid == 'raspbian' -%}raspbian
+      {%- else -%}debian{%- endif -%}
+
+- name: Compute apt codename
+  ansible.builtin.set_fact:
+    __docker_apt_codename: >-
+      {%- set ver = (__docker_os_release.VERSION_ID | default(ansible_distribution_version)) | regex_search('^[0-9]+\.[0-9]+') | default('', true) -%}
+      {%- if docker_apt_codename | length > 0 -%}{{ docker_apt_codename }}
+      {%- elif __docker_family == 'astra' -%}{{ docker_apt_codename_map[ver] | default('bookworm') }}
+      {%- elif __docker_apt_os == 'ubuntu' and __docker_os_release.UBUNTU_CODENAME is defined -%}{{ __docker_os_release.UBUNTU_CODENAME }}
+      {%- elif __docker_os_release.DEBIAN_CODENAME is defined -%}{{ __docker_os_release.DEBIAN_CODENAME }}
+      {%- else -%}{{ __docker_os_release.VERSION_CODENAME | default(ansible_distribution_release) }}{%- endif -%}
+  when: __docker_pkg_family == 'debian'
+
+- name: Validate parameters
+  ansible.builtin.assert:
+    that:
+      - docker_install_method in ['package', 'tarball']
+      - __docker_source in ['repo', 'distro', 'files']
+      - docker_install_method != 'tarball' or (docker_version | string | length > 0)
+      - docker_install_method != 'package' or __docker_source != 'files' or (docker_package_files | length > 0)
+      - docker_install_method != 'package' or __docker_source != 'repo' or __docker_family in ['debian', 'astra', 'redhat']
+    fail_msg: >-
+      Wrong parameters: method={{ docker_install_method }}, source={{ __docker_source }}, family={{ __docker_family }}.
+      Repo download.docker.com exists only for Debian/Ubuntu derivatives and Fedora/EL;
+      tarball requires docker_version; files requires docker_package_files.
+
+- name: Show detection result
+  ansible.builtin.debug:
+    msg: >-
+      role {{ docker_role_version }}: {{ ansible_distribution }} {{ ansible_distribution_version }}
+      -> family={{ __docker_family }}, method={{ docker_install_method }}
+      {{ ('source=' ~ __docker_source) if docker_install_method == 'package' else ('version=' ~ docker_version) }}
+      {{ ('apt=' ~ __docker_apt_os ~ '/' ~ __docker_apt_codename) if __docker_pkg_family == 'debian' else '' }}

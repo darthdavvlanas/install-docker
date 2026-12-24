@@ -1,0 +1,76 @@
+---
+# Debian, Ubuntu, Mint, Kali, Pop!_OS... и Astra Linux 1.7/1.8
+- name: Remove conflicting packages
+  ansible.builtin.apt:
+    name: "{{ __docker_conflicting_packages }}"
+    state: absent
+  become: true
+  when:
+    - docker_remove_conflicting_packages | bool
+    - __docker_source in ['repo', 'files']
+
+- name: Install from download.docker.com
+  when: __docker_source == 'repo'
+  block:
+    - name: Create apt keyrings directory
+      ansible.builtin.file:
+        path: "{{ docker_apt_keyring | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+
+    - name: Download Docker GPG key
+      ansible.builtin.get_url:
+        url: "{{ docker_repo_base_url }}/{{ __docker_apt_os }}/gpg"
+        dest: "{{ docker_apt_keyring }}"
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
+    - name: Add Docker apt repository
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [arch={{ __docker_arch_map[ansible_architecture]['deb'] | default(ansible_architecture) }}
+          signed-by={{ docker_apt_keyring }}]
+          {{ docker_repo_base_url }}/{{ __docker_apt_os }} {{ __docker_apt_codename }} {{ docker_repo_channel }}
+        filename: docker
+        state: present
+        update_cache: true
+      become: true
+
+    - name: Install Docker packages
+      ansible.builtin.apt:
+        name: >-
+          {{ __docker_repo_packages | map('regex_replace', '^(' ~ (__docker_repo_versioned_packages | join('|')) ~ ')$',
+             '\1=5:' ~ docker_version ~ '*') | list
+             if (docker_package_pin_version | bool and docker_version | string | length > 0)
+             else __docker_repo_packages }}
+        state: present
+        allow_downgrade: true
+      become: true
+      notify: Restart docker
+
+- name: Install Docker from distribution repositories
+  ansible.builtin.apt:
+    name: "{{ __docker_distro_packages }}"
+    state: present
+  become: true
+  when: __docker_source == 'distro'
+  notify: Restart docker
+
+- name: Install Docker from package files
+  when: __docker_source == 'files'
+  block:
+    - name: Copy package files
+      ansible.builtin.include_tasks: copy_package_files.yml
+
+    - name: Install .deb files
+      ansible.builtin.apt:
+        deb: "{{ item }}"
+        state: present
+      become: true
+      loop: "{{ __docker_remote_package_files }}"
+      notify: Restart docker

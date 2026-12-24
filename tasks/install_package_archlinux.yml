@@ -1,0 +1,27 @@
+---
+# Arch Linux и производные (pacman). Закрепление версии не поддерживается (rolling).
+- name: Warn about version pinning
+  ansible.builtin.debug:
+    msg: "Arch Linux is rolling: docker_version is ignored for package installation, use tarball to pin version"
+  when: docker_package_pin_version | bool
+
+- name: Install Docker from Arch repositories
+  community.general.pacman:
+    name: "{{ __docker_distro_packages }}"
+    state: present
+  become: true
+  when: __docker_source in ['distro', 'repo']
+  notify: Restart docker
+
+- name: Install Docker from package files
+  when: __docker_source == 'files'
+  block:
+    - name: Copy package files
+      ansible.builtin.include_tasks: copy_package_files.yml
+
+    - name: Install .pkg.tar.zst files
+      community.general.pacman:
+        name: "{{ __docker_remote_package_files }}"
+        state: present
+      become: true
+      notify: Restart docker

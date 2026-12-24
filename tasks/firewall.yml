@@ -1,0 +1,106 @@
+---
+- name: Gather service facts
+  ansible.builtin.service_facts:
+
+- name: Stop, disable and mask firewalld
+  ansible.builtin.systemd_service:
+    name: firewalld
+    state: stopped
+    enabled: false
+    masked: true
+  become: true
+  when: "'firewalld.service' in ansible_facts.services"
+
+- name: Remove firewalld package
+  ansible.builtin.package:
+    name: firewalld
+    state: absent
+  become: true
+  when:
+    - docker_firewalld_remove_package | bool
+    - __docker_family != 'altlinux'
+  notify: Restart docker
+
+- name: Remove firewalld package (ALT)
+  community.general.apt_rpm:
+    name: firewalld
+    state: absent
+  become: true
+  when:
+    - docker_firewalld_remove_package | bool
+    - __docker_family == 'altlinux'
+  notify: Restart docker
+
+- name: Enable EPEL (EL, for iptables-legacy)
+  ansible.builtin.package:
+    name: epel-release
+    state: present
+  become: true
+  when:
+    - __docker_family == 'redhat'
+    - ansible_distribution != 'Fedora'
+    - docker_enable_epel | bool
+    - "'iptables-legacy' in docker_iptables_packages"
+
+- name: Check for iptables-nft package (Arch)
+  ansible.builtin.command: pacman -Q iptables-nft
+  register: __docker_arch_iptables_nft
+  changed_when: false
+  failed_when: false
+  when: __docker_family == 'archlinux'
+
+- name: Remove iptables-nft without dependencies (Arch)
+  ansible.builtin.command: pacman -Rdd --noconfirm iptables-nft
+  become: true
+  changed_when: true
+  when:
+    - __docker_family == 'archlinux'
+    - __docker_arch_iptables_nft.rc | default(1) == 0
+    - "'iptables' in docker_iptables_packages"
+
+- name: Install iptables packages
+  ansible.builtin.package:
+    name: "{{ docker_iptables_packages }}"
+    state: present
+  become: true
+  when: __docker_family != 'altlinux'
+
+- name: Install iptables packages (ALT)
+  community.general.apt_rpm:
+    name: "{{ docker_iptables_packages }}"
+    state: present
+  become: true
+  when: __docker_family == 'altlinux'
+
+- name: Switch iptables to legacy backend
+  when:
+    - docker_iptables_legacy_switch | bool
+    - __docker_alternatives | bool
+  block:
+    - name: Find iptables-legacy binaries
+      ansible.builtin.stat:
+        path: "/usr/sbin/{{ item }}-legacy"
+      loop: [iptables, ip6tables]
+      register: __docker_legacy_bins
+
+    - name: Set alternatives to legacy
+      community.general.alternatives:
+        name: "{{ item.item }}"
+        path: "/usr/sbin/{{ item.item }}-legacy"
+      become: true
+      loop: "{{ __docker_legacy_bins.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.stat.exists
+      notify: Restart docker
+
+- name: Show active iptables backend
+  ansible.builtin.command: iptables --version
+  register: __docker_iptables_version
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: Print active iptables backend
+  ansible.builtin.debug:
+    msg: "{{ __docker_iptables_version.stdout | default('iptables not found') }}"

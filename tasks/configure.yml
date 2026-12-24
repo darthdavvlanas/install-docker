@@ -1,0 +1,45 @@
+---
+- name: Create /etc/docker
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Write /etc/docker/daemon.json
+  ansible.builtin.copy:
+    content: "{{ docker_daemon_json | combine(docker_daemon_json_extra, recursive=true) | to_nice_json }}\n"
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart docker
+
+- name: Ensure docker group exists
+  ansible.builtin.group:
+    name: docker
+    system: true
+    state: present
+  become: true
+
+- name: Add users to docker group
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: docker
+    append: true
+  become: true
+  loop: "{{ docker_users }}"
+
+- name: Apply pending restarts
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start docker
+  ansible.builtin.systemd_service:
+    name: docker
+    state: "{{ docker_service_state }}"
+    enabled: "{{ docker_service_enabled }}"
+    daemon_reload: true
+  become: true

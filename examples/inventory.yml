@@ -1,0 +1,13 @@
+---
+all:
+  children:
+    docker_hosts:
+      hosts:
+        fedora44: {ansible_host: 10.0.0.21}
+        debian12: {ansible_host: 10.0.0.22}
+        alt10: {ansible_host: 10.0.0.23}
+        astra18: {ansible_host: 10.0.0.24}
+        arch: {ansible_host: 10.0.0.25}
+      vars:
+        ansible_user: ansible
+        docker_users: [ansible]

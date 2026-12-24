@@ -1,0 +1,4 @@
+*.retry
+.ansible/
+__pycache__/
+files/*.tgz

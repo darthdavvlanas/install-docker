@@ -1,0 +1,11 @@
+---
+# ALT Linux p10 / p11 / Sisyphus (apt-rpm)
+__docker_default_source: distro
+__docker_dependencies: [procps, kmod, xz]
+__docker_repo_packages: []
+__docker_repo_versioned_packages: []
+__docker_distro_packages: [docker-engine, docker-cli, docker-buildx, docker-compose-v2]
+__docker_conflicting_packages: [docker-compose, podman-docker]
+__docker_tarball_conflicting_packages: [docker-engine, docker-cli, docker-buildx, docker-compose-v2, docker-compose, docker-proxy, podman-docker]
+__docker_iptables_packages: [iptables]
+__docker_alternatives: false

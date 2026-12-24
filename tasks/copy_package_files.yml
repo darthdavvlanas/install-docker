@@ -1,0 +1,25 @@
+---
+- name: Create directory for package files
+  ansible.builtin.file:
+    path: "{{ docker_package_files_remote_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Copy package files to host
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ docker_package_files_remote_dir }}/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  loop: "{{ docker_package_files }}"
+
+- name: Build list of remote package paths
+  ansible.builtin.set_fact:
+    __docker_remote_package_files: >-
+      {{ docker_package_files | map('basename')
+         | map('regex_replace', '^', docker_package_files_remote_dir ~ '/') | list }}
