@@ -1,0 +1,6 @@
+ansible-core>=2.18
+molecule>=25.1
+molecule-plugins[docker]>=23.5
+docker>=7
+ansible-lint
+yamllint

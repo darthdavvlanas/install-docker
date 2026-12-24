@@ -2,3 +2,5 @@
 .ansible/
 __pycache__/
 files/*.tgz
+.venv/
+failed.txt

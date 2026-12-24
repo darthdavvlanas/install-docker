@@ -1,7 +1,14 @@
 ---
+- name: Collect installed packages
+  ansible.builtin.package_facts:
+  when: __docker_family == 'redhat'
+
+# В Fedora/EL только точные имена: dnf удаляет и по Provides
 - name: Remove packaged Docker (conflicts with static binaries)
   ansible.builtin.package:
-    name: "{{ __docker_tarball_conflicting_packages }}"
+    name: >-
+      {{ __docker_tarball_conflicting_packages | intersect(ansible_facts['packages'].keys() | list)
+         if __docker_family == 'redhat' else __docker_tarball_conflicting_packages }}
     state: absent
   become: true
   when:

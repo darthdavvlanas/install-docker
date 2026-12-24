@@ -1,6 +1,7 @@
 ---
 # Fedora, RHEL, Rocky, AlmaLinux, CentOS Stream, Oracle Linux...
 __docker_default_source: repo
+# curl не указан: в Fedora/EL он уже есть, а на EL curl конфликтует с curl-minimal
 __docker_dependencies: [procps-ng, kmod, xz]
 __docker_repo_packages: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
 __docker_repo_versioned_packages: [docker-ce, docker-ce-cli]

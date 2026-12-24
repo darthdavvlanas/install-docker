@@ -1,6 +1,6 @@
 # Ansible-роль `docker`
 
-Версия роли: **2026.12.24-1**
+Версия роли: **2026.12.24-2**
 
 Роль ставит Docker Engine и Docker Compose v2. Источник выбирается переменными: репозиторий `download.docker.com`, репозитории дистрибутива, готовые пакеты или статический tarball нужной версии. Роль ставит все зависимости, загружает модули ядра, настраивает `daemon.json`, добавляет пользователей в группу `docker` и **заменяет firewalld на iptables-legacy**.
 
@@ -37,7 +37,7 @@ roles:
   - name: docker
     src: https://github.com/darthdavvlanas/install-docker.git
     scm: git
-    version: 2026.12.24-1
+    version: 2026.12.24-2
 collections:
   - name: community.general
 ```
@@ -100,7 +100,7 @@ docker_package_pin_version: false
 | Ubuntu и производные | `docker.io`, `docker-compose-v2` |
 | Astra | `docker.io`, `docker-compose` |
 | Fedora | `moby-engine`, `docker-compose` |
-| ALT | `docker-engine`, `docker-cli`, `docker-buildx`, `docker-compose-v2` |
+| ALT | `docker-engine`, `docker-cli`, `docker-buildx`, `docker-compose-v2` (p10) или `docker-compose` (p11+) |
 | Arch | `docker`, `docker-buildx`, `docker-compose` |
 
 ```yaml
@@ -124,6 +124,8 @@ docker_package_files:
 # для неподписанных rpm:
 # docker_package_files_disable_gpg_check: true
 ```
+
+В Fedora/EL подпись локальных rpm проверяется: заранее импортируйте ключ на целевом узле (`sudo rpm --import https://download.docker.com/linux/fedora/gpg`, для RHEL и его клонов — ключ из соответствующего каталога `download.docker.com/linux/`) или отключите проверку переменной `docker_package_files_disable_gpg_check`.
 
 Пакеты берутся из `https://download.docker.com/linux/<os>/dists/<codename>/pool/stable/<arch>/` (deb) или `.../<os>/<ver>/<arch>/stable/Packages/` (rpm). Зависимости пакетов (например, `container-selinux`, `iptables`) должны быть доступны в репозиториях хоста или указаны в списке.
 
@@ -162,6 +164,7 @@ docker_compose_src: "{{ playbook_dir }}/files/x86_64-docker-compose-2.40.2"
 
 - В режиме `package` compose ставится пакетом (`docker-compose-plugin` / `docker-compose-v2` / `docker-compose`).
 - В режиме `tarball` (или при `docker_compose_install_binary: true` в любом режиме) скачивается бинарник `docker-compose-linux-<arch>` версии `docker_compose_version` с GitHub. По умолчанию проверяется `sha256` из релиза. Файл кладётся в `/opt/docker-compose/` и копируется как CLI-плагин в `/usr/local/lib/docker/cli-plugins/docker-compose`.
+- Если пакет не содержит плагин Compose v2 (в Debian 12 и, вероятно, Astra `docker-compose` — это v1), роль ставит бинарник v2 с GitHub. Отключается `docker_compose_binary_fallback: false`; без доступа к GitHub задайте `docker_compose_src`.
 - `docker_compose_standalone_link: true` дополнительно создаёт `/usr/local/bin/docker-compose` для старых скриптов.
 
 Проверка: `docker compose version`.
@@ -176,7 +179,7 @@ docker_compose_src: "{{ playbook_dir }}/files/x86_64-docker-compose-2.40.2"
    - **Fedora/EL**: `iptables-legacy`, `iptables-utils`. На EL 9/10 `iptables-legacy` есть только в EPEL, роль подключит `epel-release` (`docker_enable_epel`).
    - **Debian/Ubuntu/Astra**: `iptables`.
    - **ALT**: `iptables`.
-   - **Arch**: `iptables` (legacy). Если стоит `iptables-nft`, он удаляется через `pacman -Rdd`, так как пакеты взаимоисключающие.
+   - **Arch**: `iptables-legacy` заменяет пакет `iptables` (в нём сейчас nft-бэкенд).
 4. На Debian/Astra/Fedora/EL переключает `alternatives` для `iptables` и `ip6tables` на `/usr/sbin/*-legacy`.
 5. Выводит активный бэкенд (`iptables --version` должен показать `(legacy)`).
 
@@ -244,12 +247,15 @@ docker_compose_src: "{{ playbook_dir }}/files/x86_64-docker-compose-2.40.2"
 | `docker_tarball_binaries` | containerd, runc, dockerd... | Список бинарников |
 | `docker_tarball_bash_completion` | `true` | Bash completion |
 
+> В RHEL, Rocky и Alma `secure_path` у `sudo` не содержит `/usr/local/bin`: при установке из tarball вызывайте `sudo /usr/local/bin/docker`, добавьте пользователя в группу `docker` (`docker_users`) или задайте `docker_tarball_bin_dir: /usr/bin`.
+
 ### Compose
 
 | Переменная | По умолчанию | Описание |
 |---|---|---|
 | `docker_compose_install` | `true` | Ставить compose |
 | `docker_compose_install_binary` | `true` для tarball | Ставить бинарник с GitHub |
+| `docker_compose_binary_fallback` | `true` | Бинарник, если пакет не дал Compose v2 |
 | `docker_compose_version` | `2.40.2` | Версия бинарника |
 | `docker_compose_arch` | по `ansible_architecture` | `x86_64`, `aarch64`, `armv7`... |
 | `docker_compose_url` | GitHub releases | URL бинарника |
@@ -324,6 +330,16 @@ iptables --version          # ... (legacy)
 systemctl is-enabled firewalld   # masked
 docker run --rm hello-world
 ```
+
+## Тестирование
+
+```bash
+pip install -r requirements-test.txt
+molecule test              # все платформы основного сценария
+molecule test -p fedora44  # одна платформа
+```
+
+Подробная инструкция: [molecule/README.md](molecule/README.md).
 
 ## Ограничения и замечания
 

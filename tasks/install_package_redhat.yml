@@ -1,8 +1,12 @@
 ---
 # Fedora, RHEL, Rocky, AlmaLinux, CentOS Stream, Oracle Linux
+- name: Collect installed packages
+  ansible.builtin.package_facts:
+
+# Только точные имена: dnf удаляет и по Provides, а "docker" предоставляется пакетом docker-ce
 - name: Remove conflicting packages
   ansible.builtin.package:
-    name: "{{ __docker_conflicting_packages }}"
+    name: "{{ __docker_conflicting_packages | intersect(ansible_facts['packages'].keys() | list) }}"
     state: absent
   become: true
   when:

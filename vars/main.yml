@@ -1,5 +1,5 @@
 ---
-docker_role_version: "2026.12.24-1"
+docker_role_version: "2026.12.24-2"
 
 __docker_arch_map:
   x86_64: {deb: amd64, static: x86_64, compose: x86_64}
@@ -12,6 +12,5 @@ __docker_arch_map:
 
 __docker_common_dependencies:
   - ca-certificates
-  - curl
   - tar
   - gzip

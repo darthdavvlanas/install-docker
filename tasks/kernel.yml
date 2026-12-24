@@ -7,6 +7,16 @@
   loop: "{{ docker_kernel_modules }}"
   failed_when: false
 
+- name: Ensure /etc/modules-load.d exists
+  ansible.builtin.file:
+    path: /etc/modules-load.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  when: docker_kernel_modules | length > 0
+
 - name: Load kernel modules on boot
   ansible.builtin.copy:
     dest: /etc/modules-load.d/docker.conf

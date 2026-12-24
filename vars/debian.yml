@@ -1,6 +1,6 @@
 ---
 __docker_default_source: repo
-__docker_dependencies: [gnupg, procps, kmod, xz-utils, apt-transport-https]
+__docker_dependencies: [curl, gnupg, procps, kmod, xz-utils, apt-transport-https]
 __docker_repo_packages: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
 __docker_repo_versioned_packages: [docker-ce, docker-ce-cli]
 __docker_distro_packages: "{{ ['docker.io'] + (['docker-compose-v2'] if __docker_apt_os == 'ubuntu' else ['docker-compose']) }}"

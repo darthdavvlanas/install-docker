@@ -1,0 +1,142 @@
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: ${MOLECULE_PROJECT_DIRECTORY}/molecule/requirements.yml
+driver:
+  name: docker
+platforms:
+  - name: debian12
+    image: ${MOLECULE_IMAGE_PREFIX:-docker.io/library/}debian:12
+    pull: ${MOLECULE_PULL:-true}
+    dockerfile: ../shared/Dockerfile.j2
+    privileged: true
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /tmp
+  - name: ubuntu2404
+    image: ${MOLECULE_IMAGE_PREFIX:-docker.io/library/}ubuntu:24.04
+    pull: ${MOLECULE_PULL:-true}
+    dockerfile: ../shared/Dockerfile.j2
+    privileged: true
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /tmp
+  - name: fedora43
+    image: ${MOLECULE_IMAGE_PREFIX:-docker.io/library/}fedora:43
+    pull: ${MOLECULE_PULL:-true}
+    dockerfile: ../shared/Dockerfile.j2
+    privileged: true
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /tmp
+  - name: fedora44
+    image: ${MOLECULE_IMAGE_PREFIX:-docker.io/library/}fedora:44
+    pull: ${MOLECULE_PULL:-true}
+    dockerfile: ../shared/Dockerfile.j2
+    privileged: true
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /tmp
+  - name: rocky9
+    image: ${MOLECULE_IMAGE_PREFIX:-docker.io/library/}rockylinux:9
+    pull: ${MOLECULE_PULL:-true}
+    dockerfile: ../shared/Dockerfile.j2
+    privileged: true
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /tmp
+  - name: alt-p10
+    image: ${MOLECULE_IMAGE_PREFIX:-docker.io/library/}alt:p10
+    pull: ${MOLECULE_PULL:-true}
+    dockerfile: ../shared/Dockerfile.j2
+    privileged: true
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /tmp
+  - name: alt-p11
+    image: ${MOLECULE_IMAGE_PREFIX:-docker.io/library/}alt:p11
+    pull: ${MOLECULE_PULL:-true}
+    dockerfile: ../shared/Dockerfile.j2
+    privileged: true
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /tmp
+  - name: arch
+    image: ${MOLECULE_IMAGE_PREFIX:-docker.io/library/}archlinux:latest
+    pull: ${MOLECULE_PULL:-true}
+    dockerfile: ../shared/Dockerfile.j2
+    privileged: true
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /tmp
+provisioner:
+  name: ansible
+  playbooks:
+    prepare: ../shared/prepare.yml
+    converge: ../shared/converge.yml
+    verify: ../shared/verify.yml
+  inventory:
+    group_vars:
+      all:
+        docker_users: [tester]
+        # отдельные подсети, чтобы не пересечься с Docker на хосте
+        docker_daemon_json_extra:
+          bip: 10.200.0.1/24
+          default-address-pools:
+            - {base: 10.201.0.0/16, size: 24}
+        docker_install_method: tarball
+        docker_version: "28.3.2"
+        docker_compose_version: "2.40.2"
+        expected_docker_version: "28.3.2"
+        expected_compose_version: "2.40.2"
+verifier:
+  name: ansible

@@ -1,0 +1,47 @@
+---
+- name: Common preparation
+  ansible.builtin.import_playbook: ../shared/prepare.yml
+
+# Скачиваем пакеты на управляющую машину -- дальше роль ставит их как локальные файлы
+- name: Download package files
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    __cache: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/packages/{{ inventory_hostname }}"
+  tasks:
+    - name: Add Docker repository and download packages
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+          mkdir -p /tmp/pkgs
+          {% if ansible_facts['os_family'] == 'Debian' %}
+          apt-get install -y curl
+          install -d /etc/apt/keyrings
+          curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+          echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian {{ ansible_facts['distribution_release'] }} stable" \
+            > /etc/apt/sources.list.d/docker.list
+          apt-get update
+          cd /tmp/pkgs
+          apt-get download containerd.io docker-ce docker-ce-cli docker-buildx-plugin docker-compose-plugin
+          {% else %}
+          # ключ нужен, чтобы dnf проверил подпись локальных rpm
+          rpm --import https://download.docker.com/linux/fedora/gpg
+          curl -fsSL https://download.docker.com/linux/fedora/docker-ce.repo -o /etc/yum.repos.d/docker-ce.repo
+          dnf download --destdir=/tmp/pkgs containerd.io docker-ce docker-ce-cli docker-buildx-plugin docker-compose-plugin \
+            --arch={{ ansible_facts['architecture'] }}
+          {% endif %}
+      changed_when: true
+
+    - name: Find downloaded packages
+      ansible.builtin.find:
+        paths: /tmp/pkgs
+      register: __pkgs
+
+    - name: Fetch packages to the controller
+      ansible.builtin.fetch:
+        src: "{{ item.path }}"
+        dest: "{{ __cache }}/{{ item.path | basename }}"
+        flat: true
+      loop: "{{ __pkgs.files }}"

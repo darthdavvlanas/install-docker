@@ -1,0 +1,26 @@
+# Образ-"виртуалка": systemd, Python и sudo поверх официального образа дистрибутива
+{# семейство определяется по имени образа #}
+{% set img = item.image %}
+{% if 'alt:' in img %}{% set family = 'altlinux' %}
+{% elif 'arch' in img %}{% set family = 'archlinux' %}
+{% elif 'fedora' in img or 'rocky' in img or 'alma' in img %}{% set family = 'redhat' %}
+{% else %}{% set family = 'debian' %}
+{% endif %}
+FROM {{ item.image }}
+
+{% if family == 'debian' %}
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y systemd systemd-sysv python3 python3-apt sudo ca-certificates iproute2 \
+ && apt-get clean
+{% elif family == 'redhat' %}
+RUN dnf install -y systemd python3 sudo iproute && dnf clean all
+{% elif family == 'altlinux' %}
+RUN apt-get update \
+ && apt-get install -y systemd python3 python3-module-rpm sudo iproute2 \
+ && echo "root ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/molecule && chmod 0400 /etc/sudoers.d/molecule \
+ && apt-get clean
+{% elif family == 'archlinux' %}
+RUN pacman -Syu --noconfirm python sudo iproute2 && pacman -Scc --noconfirm
+{% endif %}
+
+CMD ["{{ item.command | default('/lib/systemd/systemd') }}"]

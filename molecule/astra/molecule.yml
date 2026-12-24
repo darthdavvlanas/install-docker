@@ -1,0 +1,53 @@
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: ${MOLECULE_PROJECT_DIRECTORY}/molecule/requirements.yml
+driver:
+  name: docker
+platforms:
+  - name: astra17
+    image: registry.astralinux.ru/library/astra/ubi17:latest
+    pull: ${MOLECULE_PULL:-true}
+    dockerfile: ../shared/Dockerfile.j2
+    privileged: true
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /tmp
+  - name: astra18
+    image: registry.astralinux.ru/library/astra/ubi18:latest
+    pull: ${MOLECULE_PULL:-true}
+    dockerfile: ../shared/Dockerfile.j2
+    privileged: true
+    cgroupns_mode: host
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /tmp
+provisioner:
+  name: ansible
+  playbooks:
+    prepare: ../shared/prepare.yml
+    converge: ../shared/converge.yml
+    verify: ../shared/verify.yml
+  inventory:
+    group_vars:
+      all:
+        docker_users: [tester]
+        # отдельные подсети, чтобы не пересечься с Docker на хосте
+        docker_daemon_json_extra:
+          bip: 10.200.0.1/24
+          default-address-pools:
+            - {base: 10.201.0.0/16, size: 24}
+verifier:
+  name: ansible

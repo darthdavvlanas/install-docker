@@ -42,28 +42,21 @@
     - docker_enable_epel | bool
     - "'iptables-legacy' in docker_iptables_packages"
 
-- name: Check for iptables-nft package (Arch)
-  ansible.builtin.command: pacman -Q iptables-nft
-  register: __docker_arch_iptables_nft
-  changed_when: false
-  failed_when: false
-  when: __docker_family == 'archlinux'
-
-- name: Remove iptables-nft without dependencies (Arch)
-  ansible.builtin.command: pacman -Rdd --noconfirm iptables-nft
+# --ask 4 разрешает pacman заменить конфликтующий пакет iptables на iptables-legacy
+- name: Install iptables packages (Arch)
+  community.general.pacman:
+    name: "{{ docker_iptables_packages }}"
+    state: present
+    extra_args: --ask 4
   become: true
-  changed_when: true
-  when:
-    - __docker_family == 'archlinux'
-    - __docker_arch_iptables_nft.rc | default(1) == 0
-    - "'iptables' in docker_iptables_packages"
+  when: __docker_family == 'archlinux'
 
 - name: Install iptables packages
   ansible.builtin.package:
     name: "{{ docker_iptables_packages }}"
     state: present
   become: true
-  when: __docker_family != 'altlinux'
+  when: __docker_family not in ['altlinux', 'archlinux']
 
 - name: Install iptables packages (ALT)
   community.general.apt_rpm:
@@ -77,16 +70,23 @@
     - docker_iptables_legacy_switch | bool
     - __docker_alternatives | bool
   block:
+    - name: Check /usr/sbin layout
+      ansible.builtin.stat:
+        path: /usr/sbin
+      register: __docker_usr_sbin
+
+    # Fedora 42+ объединила /usr/sbin и /usr/bin: alternatives зарегистрированы на /usr/bin
     - name: Find iptables-legacy binaries
       ansible.builtin.stat:
-        path: "/usr/sbin/{{ item }}-legacy"
-      loop: [iptables, ip6tables]
+        path: "{{ '/usr/bin' if __docker_usr_sbin.stat.islnk else '/usr/sbin' }}/{{ item }}-legacy"
+      loop: "{{ ['iptables'] if __docker_family == 'redhat' else ['iptables', 'ip6tables'] }}"
       register: __docker_legacy_bins
 
+    # В Fedora/EL ip6tables -- follower группы iptables и переключается вместе с ней
     - name: Set alternatives to legacy
       community.general.alternatives:
         name: "{{ item.item }}"
-        path: "/usr/sbin/{{ item.item }}-legacy"
+        path: "{{ item.stat.path }}"
       become: true
       loop: "{{ __docker_legacy_bins.results }}"
       loop_control:

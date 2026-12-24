@@ -1,0 +1,43 @@
+---
+- name: Prepare test instances
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Wait for systemd to finish booting
+      ansible.builtin.command: systemctl is-system-running --wait  # noqa: command-instead-of-module
+      register: __boot
+      changed_when: false
+      failed_when: __boot.stdout not in ['running', 'degraded']
+
+    - name: Create unprivileged test user
+      ansible.builtin.user:
+        name: tester
+        shell: /bin/bash
+
+    # firewalld ставится заранее, чтобы проверить, что роль его действительно убирает
+    - name: Refresh package cache (apt)
+      ansible.builtin.apt:
+        update_cache: true
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Install firewalld
+      ansible.builtin.package:
+        name: firewalld
+        state: present
+      when: ansible_facts['os_family'] in ['Debian', 'RedHat', 'Archlinux']
+      register: __fw_install
+      until: __fw_install is succeeded
+      retries: 3
+      delay: 10
+
+    - name: Install firewalld (ALT)
+      community.general.apt_rpm:
+        name: firewalld
+        state: present
+        update_cache: true
+      when: ansible_facts['os_family'] | lower in ['altlinux', 'alt']
+      register: __fw_install_alt
+      until: __fw_install_alt is succeeded
+      retries: 5
+      delay: 20

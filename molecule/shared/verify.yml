@@ -1,0 +1,79 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  gather_facts: true
+  environment:
+    # sudo в RHEL не включает /usr/local/bin (бинарники из tarball)
+    PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  tasks:
+    - name: Collect service and package facts
+      ansible.builtin.service_facts:
+
+    - name: Check that docker service is active and enabled
+      ansible.builtin.command: "systemctl {{ item }} docker"  # noqa: command-instead-of-module
+      loop: [is-active, is-enabled]
+      changed_when: false
+
+    - name: Get Engine version
+      ansible.builtin.command: docker version --format '{{ "{{" }}.Server.Version{{ "}}" }}'
+      register: __engine
+      changed_when: false
+
+    - name: Check Engine version (when pinned)
+      ansible.builtin.assert:
+        that: __engine.stdout == expected_docker_version
+      when: expected_docker_version is defined
+
+    - name: Get Compose version
+      ansible.builtin.command: docker compose version --short
+      register: __compose
+      changed_when: false
+
+    - name: Check Compose version (when pinned)
+      ansible.builtin.assert:
+        that: __compose.stdout | regex_replace('^v', '') == expected_compose_version
+      when: expected_compose_version is defined
+
+    - name: Read daemon.json
+      ansible.builtin.slurp:
+        src: /etc/docker/daemon.json
+      register: __daemon
+
+    - name: Check daemon.json
+      ansible.builtin.assert:
+        that: (__daemon.content | b64decode | from_json)['log-driver'] == 'json-file'
+
+    - name: Get user groups
+      ansible.builtin.command: id -nG tester
+      register: __groups
+      changed_when: false
+
+    - name: Check that user is in docker group
+      ansible.builtin.assert:
+        that: "'docker' in __groups.stdout.split()"
+
+    - name: Check that firewalld is not running
+      ansible.builtin.command: systemctl is-active firewalld  # noqa: command-instead-of-module
+      register: __fw
+      changed_when: false
+      failed_when: __fw.stdout == 'active'
+
+    - name: Get iptables backend
+      ansible.builtin.command: iptables --version
+      register: __ipt
+      changed_when: false
+
+    - name: Check iptables legacy backend
+      ansible.builtin.assert:
+        that: "'legacy' in __ipt.stdout"
+        fail_msg: "Active backend: {{ __ipt.stdout }}"
+
+    - name: Run a container
+      ansible.builtin.command: "docker run --rm --network {{ lookup('ansible.builtin.env', 'MOLECULE_CONTAINER_NETWORK') | default('bridge', true) }} hello-world"
+      changed_when: false
+      when: lookup('ansible.builtin.env', 'MOLECULE_RUN_CONTAINER') | default('1', true) == '1'
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: docker {{ __engine.stdout }}, compose {{ __compose.stdout }}, {{ __ipt.stdout }}"

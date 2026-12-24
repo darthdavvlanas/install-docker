@@ -26,11 +26,30 @@
   when: docker_install_method == 'tarball'
   tags: [docker, docker-install]
 
+# В части репозиториев (Debian 12, Astra) пакет docker-compose -- это v1 без CLI-плагина
+- name: Look for a packaged Compose v2 plugin
+  ansible.builtin.stat:
+    path: "{{ item }}/docker-compose"
+  register: __docker_compose_packaged
+  loop:
+    - /usr/libexec/docker/cli-plugins
+    - /usr/lib/docker/cli-plugins
+    - /usr/lib64/docker/cli-plugins
+  when:
+    - docker_compose_install | bool
+    - docker_install_method == 'package'
+  tags: [docker, docker-compose]
+
 - name: Install Docker Compose binary
   ansible.builtin.include_tasks: install_compose.yml
   when:
     - docker_compose_install | bool
-    - docker_compose_install_binary | bool
+    - >-
+      docker_compose_install_binary | bool
+      or (docker_compose_binary_fallback | bool
+          and docker_install_method == 'package'
+          and not (__docker_compose_packaged.results | default([]) | selectattr('stat.exists', 'defined')
+                   | selectattr('stat.exists') | list | length > 0))
   tags: [docker, docker-compose]
 
 - name: Configure Docker
